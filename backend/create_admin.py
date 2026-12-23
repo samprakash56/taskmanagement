@@ -54,7 +54,7 @@ def create_admin():
             password_hash=hash_password(password),
             role=UserRole.ADMIN,
             is_active=True,
-            must_change_password=True
+            must_change_password=False
         )
 
         db.add(admin)

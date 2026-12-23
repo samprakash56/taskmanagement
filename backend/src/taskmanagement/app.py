@@ -6,7 +6,7 @@ from taskmanagement.core.config import CORS_ORIGINS
 from taskmanagement.core.exception_handlers import global_exception_handler
 from sqlalchemy import text
 from taskmanagement.database.database import engine
-import logging
+import logging, os
 
 from taskmanagement.core.logging_config import setup_logging
 
@@ -14,10 +14,17 @@ setup_logging()
 
 logger = logging.getLogger(__name__)
 
+ENVIRONMENT = os.getenv("ENVIRONMENT", "development")
+
+is_production = ENVIRONMENT.lower() == "production"
+
 app = FastAPI(
     title="Task Management API",
     description="Role-based task management system",
-    version="1.0.0"
+    version="1.0.0",
+    docs_url=None if is_production else "/docs",
+    redoc_url=None if is_production else "/redoc",
+    openapi_url=None if is_production else "/openapi.json"
 )
 
 app.add_middleware(

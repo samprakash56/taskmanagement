@@ -1,5 +1,6 @@
 
 from enum import Enum as PyEnum
+from datetime import datetime
 
 from sqlalchemy import (
     Integer,
@@ -13,7 +14,7 @@ from taskmanagement.database.database import Base
 
 
 # Approval decision made by Admin
-class ApprovalStatus(str, PyEnum):
+class ApprovalDecision(str, PyEnum):
     APPROVED = "APPROVED"
     REJECTED = "REJECTED"
 
@@ -43,7 +44,8 @@ class TaskApproval(Base):
     )
 
     # Final decision: APPROVED or REJECTED
-    approval_status: Mapped[ApprovalStatus] = mapped_column(
-        SqlEnum(ApprovalStatus, name="task_approval_status"),
+    approval_status: Mapped[ApprovalDecision] = mapped_column(
+        SqlEnum(ApprovalDecision, name="task_approval_status"),
         nullable=False
     )
+

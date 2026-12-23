@@ -1,12 +1,10 @@
 import sys
 from pathlib import Path
 from logging.config import fileConfig
-import os
-
 sys.path.append(str(Path(__file__).resolve().parents[1] / "src"))
 
-from dotenv import load_dotenv
 from sqlalchemy import engine_from_config, pool
+from taskmanagement.core.config import DATABASE_URL
 from alembic import context
 
 from taskmanagement.database.database import Base
@@ -16,16 +14,9 @@ from taskmanagement.models import *
 # access to the values within the .ini file in use.
 config = context.config
 
-load_dotenv()
-
-database_url = os.getenv("DATABASE_URL")
-
-if not database_url:
-    raise RuntimeError("DATABASE_URL not found in .env")
-
 config.set_main_option(
     "sqlalchemy.url",
-    database_url.replace("%", "%%")
+    DATABASE_URL.replace("%", "%%")
 )
 
 # Interpret the config file for Python logging.

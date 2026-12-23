@@ -13,7 +13,6 @@ class UserLoginResponse(BaseModel):
     email: str
     role: str
     must_change_password: bool
-    group_id:str
 
 
 class TokenResponse(BaseModel):

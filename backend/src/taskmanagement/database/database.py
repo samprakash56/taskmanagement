@@ -1,16 +1,13 @@
-import os
-from dotenv import load_dotenv
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
 
-load_dotenv()
+from taskmanagement.core.config import DATABASE_URL
 
-DATABASE_URL = os.getenv("DATABASE_URL")
 
-if not DATABASE_URL:
-    raise RuntimeError("DATABASE_URL not available")
-
-engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+engine = create_engine(
+    DATABASE_URL,
+    pool_pre_ping=True
+)
 
 SessionLocal = sessionmaker(
     bind=engine,
@@ -18,11 +15,13 @@ SessionLocal = sessionmaker(
     autocommit=False
 )
 
+
 class Base(DeclarativeBase):
     pass
 
+
 def get_db():
-    db= SessionLocal()
+    db = SessionLocal()
 
     try:
         yield db

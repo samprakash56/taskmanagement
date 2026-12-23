@@ -11,47 +11,61 @@ from taskmanagement.core.security import hash_password
 
 class UserService:
 
+    
     @staticmethod
-    def create_user(db:Session,user : UserCreate):
-        if UserRepository.get_by_email(db,user.email):
+    def create_user(db: Session, user: UserCreate):
+
+        # 1. Check whether email already exists
+        if UserRepository.get_by_email(db, user.email):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail= "Email aleady registered"
+                detail="Email already registered"
             )
 
-        if user.role is UserRole.ADMIN and user.group_id:
-            raise HTTPException(        
-                status_code= status.HTTP_403_FORBIDDEN,
+        # 2. Validate ADMIN group restriction
+        if user.role == UserRole.ADMIN and user.group_id is not None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Admin should not be tagged under any group"
             )
 
-        if user.role in [UserRole.GROUP_OWNER, UserRole.STAFF] and user.group_id is None:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail = "Group id is mandatory"
-            )    
+        # 3. Validate mandatory group for STAFF and GROUP_OWNER
+        if user.role in [UserRole.GROUP_OWNER, UserRole.STAFF]:
+            if user.group_id is None:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Group ID is mandatory"
+                )
 
+        # 4. Verify whether the provided group exists
         if user.group_id is not None:
-            if not GroupRepository.get_by_group_id(db, user.group_id):
+            group = GroupRepository.get_by_group_id(db, user.group_id)
+
+            if group is None:
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail="Group not found"
                 )
-        
+
+        # 5. Generate temporary password
         temporary_password = generate_temporary_password()
+
+        # 6. Create user object
         new_user = User(
-                employee_id = generate_employee_id(db),
-                full_name = user.full_name,
-                email= user.email,            
-                password_hash= hash_password(temporary_password),
-                role= user.role,            
-                is_active= True,            
-                must_change_password= True,
-                group_id = user.group_id 
+            employee_id=generate_employee_id(db),
+            full_name=user.full_name,
+            email=user.email,
+            password_hash=hash_password(temporary_password),
+            role=user.role,
+            is_active=True,
+            must_change_password=True,
+            group_id=user.group_id
         )
 
+        # 7. Save user in database
         created_user = UserRepository.create(db, new_user)
 
+        # 8. Return created user details
         return {
             "employee_id": created_user.employee_id,
             "full_name": created_user.full_name,
@@ -59,31 +73,43 @@ class UserService:
             "role": created_user.role,
             "is_active": created_user.is_active,
             "must_change_password": created_user.must_change_password,
-            "temporary_password": temporary_password
+            "temporary_password": temporary_password,
+            "group_id": created_user.group_id
         }
+
         
+    
     @staticmethod
-    def get_all_users(db: Session):
-        return UserRepository.get_all_users(db)
+    def get_all_users(db: Session, current_user: User):
 
+        if current_user.role == UserRole.ADMIN:
+            return UserRepository.get_all_users(db)
 
-    @staticmethod
-    def get_users_by_group(db: Session, group_id: str, current_user: User):
+        if current_user.role == UserRole.GROUP_OWNER:
 
-        if current_user.role is UserRole.ADMIN:
-            return UserRepository.get_users_by_group(db, group_id)
+            if current_user.group_id is None:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Group owner is not assigned to any group"
+                )
 
-        elif current_user.role is UserRole.GROUP_OWNER and current_user.group_id == group_id:
-            return UserRepository.get_users_by_group(db, group_id)
-        else:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="You cannot access users from this group"
+            return UserRepository.get_users_by_group(
+                db, current_user.group_id
             )
 
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not authorized to view users"
+        )
+
+
+
+
+    
     @staticmethod
     def update_user(db: Session, user: UserUpdate, employee_id: str):
 
+        # 1. Find existing user
         user_db = UserRepository.get_by_employee_id(db, employee_id)
 
         if user_db is None:
@@ -92,9 +118,14 @@ class UserService:
                 detail="User not found"
             )
 
-        # Check duplicate email only if email is provided
-        if user.email is not None:
-            existing_user = UserRepository.get_by_email(db, user.email)
+        # 2. Extract only fields provided by the client
+        update_data = user.model_dump(exclude_unset=True)
+
+        # 3. Check duplicate email
+        if "email" in update_data:
+            existing_user = UserRepository.get_by_email(
+                db, update_data["email"]
+            )
 
             if existing_user and existing_user.employee_id != employee_id:
                 raise HTTPException(
@@ -102,40 +133,56 @@ class UserService:
                     detail="Email already registered"
                 )
 
-        update_data = user.model_dump(exclude_unset=True)
+        # 4. Validate group assignment if group_id is provided
+        if "group_id" in update_data:
 
+            new_group_id = update_data["group_id"]
+
+            # ADMIN should not belong to any group
+            if user_db.role == UserRole.ADMIN and new_group_id is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Admin should not be tagged under any group"
+                )
+
+            # STAFF and GROUP_OWNER must have a group
+            if user_db.role in [UserRole.STAFF, UserRole.GROUP_OWNER]:
+
+                if new_group_id is None:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Group ID is mandatory"
+                    )
+
+            # Verify group exists
+            if new_group_id is not None:
+
+                group = GroupRepository.get_by_group_id(
+                    db, new_group_id
+                )
+
+                if group is None:
+                    raise HTTPException(
+                        status_code=status.HTTP_404_NOT_FOUND,
+                        detail="Group not found"
+                    )
+
+        # 5. Apply updates
         for key, value in update_data.items():
             setattr(user_db, key, value)
 
+        # 6. Save changes
         return UserRepository.update(db, user_db)
 
+
+    
     @staticmethod
-    def update_role(db:Session,user:UserRoleUpdate,employee_id:str):
-        user_db = UserRepository.get_by_employee_id(db,employee_id)
+    def update_role(db: Session,user: UserRoleUpdate,employee_id: str):
 
-        if user_db is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail= "User not found"
-            )
-
-        if user.role is UserRole.ADMIN:
-            user_db.group_id = None
-
-        elif user_db.group_id is None:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="User must belong to a group"
-            )
-
-        user_db.role = user.role
-
-        return UserRepository.update(db,user_db)
-
-    @staticmethod
-    def deactivate(db: Session, employee_id: str, current_user: User):
-
-        user_db = UserRepository.get_by_employee_id(db, employee_id)
+        # 1. Find existing user
+        user_db = UserRepository.get_by_employee_id(
+            db, employee_id
+        )
 
         if user_db is None:
             raise HTTPException(
@@ -143,12 +190,75 @@ class UserService:
                 detail="User not found"
             )
 
+        # 2. Validate ADMIN group restriction
+        if user.role == UserRole.ADMIN:
+
+            if user.group_id is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Admin should not be tagged under any group"
+                )
+
+        # 3. Validate mandatory group
+        else:
+
+            if user.group_id is None:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Group ID is mandatory"
+                )
+
+            # 4. Verify group exists
+            group = GroupRepository.get_by_group_id(
+                db, user.group_id
+            )
+
+            if group is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Group not found"
+                )
+
+        # 5. Update role and group together
+        user_db.role = user.role
+        user_db.group_id = user.group_id
+
+        # 6. Save changes
+        return UserRepository.update(db, user_db)
+
+
+
+    @staticmethod
+    def deactivate(db: Session, employee_id: str, current_user: User):
+
+        # 1. Find user
+        user_db = UserRepository.get_by_employee_id(
+            db, employee_id
+        )
+
+        if user_db is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="User not found"
+            )
+
+        # 2. Prevent self-deactivation
         if user_db.employee_id == current_user.employee_id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="You cannot deactivate your own account"
             )
 
+        # 3. Check whether already inactive
+        if not user_db.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="User is already deactivated"
+            )
+
+        # 4. Perform soft deletion
         UserRepository.deactivate(db, user_db)
 
-        return {"status": "User deactivated successfully"}
+        return {
+            "status": "User deactivated successfully"
+        }

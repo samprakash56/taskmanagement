@@ -1,6 +1,5 @@
 from pydantic import BaseModel, ConfigDict
-from taskmanagement.models.task_approval import ApprovalStatus
-
+from taskmanagement.models.task_approval import ApprovalDecision
 
 class TaskApprovalResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -8,4 +7,5 @@ class TaskApprovalResponse(BaseModel):
     id: int
     task_id: str
     approved_by: str
-    approval_status: ApprovalStatus
+    approval_status: ApprovalDecision
+

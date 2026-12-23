@@ -33,3 +33,8 @@ class TaskApprovalRepository:
             raise
 
         return approval
+
+    @staticmethod
+    def add(db: Session, approval: TaskApproval):
+        db.add(approval)
+        return approval

@@ -2,10 +2,15 @@
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import SQLAlchemyError
 
-from taskmanagement.models.task import Task
+from taskmanagement.models.task import ApprovalStatus, Task
 
 
 class TaskRepository:
+
+    # Get all tasks
+    @staticmethod
+    def get_all(db: Session):
+        return db.query(Task).all()
 
     # Get a task using its business ID
     @staticmethod
@@ -23,10 +28,22 @@ class TaskRepository:
 
     # Get all tasks assigned to an employee
     @staticmethod
-    def get_tasks_by_employee(db: Session, employee_id: str):
-        return db.query(Task).filter(
+    def get_tasks_by_employee(
+        db: Session,
+        employee_id: str,
+        approved_only: bool = False
+    ):
+        query = db.query(Task).filter(
             Task.assigned_to == employee_id
-        ).all()
+        )
+
+        if approved_only:
+            query = query.filter(
+                Task.approval_status == ApprovalStatus.APPROVED
+            )
+
+        return query.all()
+
 
     # Create a task
     @staticmethod
@@ -39,6 +56,11 @@ class TaskRepository:
             db.rollback()
             raise
 
+        return task
+
+    @staticmethod
+    def add(db: Session, task: Task):
+        db.add(task)
         return task
 
     # Update task details

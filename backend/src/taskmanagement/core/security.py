@@ -25,10 +25,19 @@ def create_access_token(employee_id:str, role:str) -> str:
 
     return token
 
-def decode_access_token(token:str):
-
+def decode_access_token(token: str):
     try:
-        payload = jwt.decode(token,SECRET_KEY,algorithms=[ALGORITHM])
+        payload = jwt.decode(
+            token,
+            SECRET_KEY,
+            algorithms=[ALGORITHM],
+            options={"require": ["exp", "sub"]}
+        )
+
+        if not payload.get("sub"):
+            return None
+
         return payload
+
     except jwt.InvalidTokenError:
         return None
